@@ -119,6 +119,8 @@
 
   @media (prefers-reduced-motion: reduce) { .delta { animation: none; opacity: 1; } .dots span { animation: none; opacity: 1; } }
 .grp{color:var(--ink,#f4efe2);font-weight:700}
+  /* Con interlineado apretado y overflow:hidden se cortan las letras que bajan (g, j, p, q, y): margen dentro que no ocupa sitio */
+  .side .name, #fx .big, .rank .pname, .queue { padding-bottom: .16em; margin-bottom: -.16em; }
 </style>
 </head>
 <body>
@@ -271,7 +273,7 @@ function celebrate(m, P) {
   if (!MOTION || !w || !l) return 0;
   clearTimeout(fxTimer);
   fx.getAnimations({ subtree: true }).forEach(a => a.cancel());
-  const black = m.method === 'BLACK';
+  const brk = m.method === 'BREAK', black = m.method === 'BLACK' || brk;
   const dust = black && !LITE ? Array.from({ length: 12 }, (_, i) =>
     `<span class="dust" style="background:${i % 3 ? 'rgba(243,239,228,.85)' : 'var(--king)'}"></span>`).join('') : '';
   fx.innerHTML = `<div class="veil"></div><div class="card">
@@ -279,9 +281,9 @@ function celebrate(m, P) {
       `<svg class="stamp" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M5 5l14 14M19 5L5 19"/></svg>`}${dust}</div>
     <div class="txt">
       <div class="big">${esc(black ? w.name : l.name)}</div>
-      <div class="line ${black ? '' : 'foul'}">${black ? 'gana' : 'pierde'}</div>
+      <div class="line ${black ? '' : 'foul'}">${brk ? 'negra en la ruptura' : black ? 'gana' : 'pierde'}</div>
       <div class="sub">${black
-        ? `<span class="pts">+2</span> · gana a ${esc(l.name)}`
+        ? `<span class="pts">${brk ? '+3' : '+2'}</span> · gana a ${esc(l.name)}`
         : `gana ${esc(w.name)} <span class="pts">+1</span> · ${esc(l.name)} <span class="neg">−1</span>`}</div>
     </div></div>`;
   fx.classList.add('on');
@@ -336,7 +338,7 @@ let prevKing = null, prevChallenger = null;
 let shown = false;   // ¿se estaba viendo ya el marcador?
 
 /* state = { title, players:[{id,name,ball,total,played,wins}], table:{king,challenger,streak},
-             queue:[id], matches:[{n,winner,loser,method:"BLACK"|"FOUL"}] } */
+             queue:[id], matches:[{n,winner,loser,method:"BLACK"|"FOUL"|"BREAK"}] } */
 function render(state) {
   if (typeof state === 'string') state = JSON.parse(state);
   const P = Object.fromEntries(state.players.map(p => [p.id, p]));
@@ -388,7 +390,9 @@ function render(state) {
       <div class="tag meta">Reta${gtag(cg)}</div></div></div>` : '';
 
   $('last').innerHTML = last
-    ? (last.method === 'BLACK'
+    ? (last.method === 'BREAK'
+        ? `${ICON.black(3.2)}<span>${name(last.winner)} ganó a ${name(last.loser)} en la ruptura</span><span class="meta">+3 · 0</span>`
+        : last.method === 'BLACK'
         ? `${ICON.black(3.2)}<span>${name(last.winner)} ganó a ${name(last.loser)}</span><span class="meta">+2 · 0</span>`
         : `${ICON.foul(3.2)}<span>${name(last.loser)} perdió contra ${name(last.winner)}</span><span class="meta">+1 · −1</span>`)
     : '<span class="meta">Primera partida de la noche</span>';
@@ -424,7 +428,7 @@ function render(state) {
     const w = P[m.winner], l = P[m.loser];
     if (!w || !l) return '';
     return `<div class="m" data-k="${m.n}"><span class="n">${m.n}</span>${ball(w.ball, 4)}
-      ${m.method === 'BLACK' ? ICON.black(2.8) : ICON.foul(2.8)}<span class="loser">${ball(l.ball, 4)}</span></div>`;
+      ${m.method !== 'FOUL' ? ICON.black(2.8) : ICON.foul(2.8)}<span class="loser">${ball(l.ball, 4)}</span></div>`;
   }).join('');
 
   // ---------- Animaciones ----------
