@@ -96,6 +96,7 @@
   #wait { position: relative; }
   .roller { position: absolute; left: 0; bottom: 12rem; will-change: transform; }
   .dots span { animation: dot 1.4s infinite both; }
+  .lite .dots span { animation: none; opacity: 1; }
   .dots span:nth-child(2) { animation-delay: .2s; } .dots span:nth-child(3) { animation-delay: .4s; }
   @keyframes dot { 0%, 80%, 100% { opacity: .2; } 40% { opacity: 1; } }
 
@@ -215,18 +216,11 @@ const ICON = {
  * Solo transform y opacity (lo que el Chromecast mueve sin atascarse), con la Web Animations API.
  */
 const MOTION = !matchMedia('(prefers-reduced-motion: reduce)').matches;
-/* Modo ligero: si al arrancar la tele no llega a 30 fotogramas por segundo, se quitan los adornos
-   (bolas rodando, tiza, entrada en cascada) y se deja lo que informa: anuncio, clasificación y tira. */
-let LITE = false;
-(function probe() {
-  let frames = 0; const t0 = performance.now();
-  (function tick(now) {
-    frames++;
-    if (now - t0 < 2000) return requestAnimationFrame(tick);
-    LITE = frames / ((now - t0) / 1000) < 30;
-    if (LITE) console.log('BillarCast: modo ligero', frames);
-  })(t0);
-})();
+/* Modo tele: el Chromecast no puede mover muchas piezas a la vez (cada una es una textura en su poca memoria
+   gráfica) y se atasca. En él cada cambio anima como mucho un puñado de bloques grandes, solo con fundidos
+   y la clasificación deslizándose. En el PC (o con #full) se ve todo; con #lite se prueba el modo tele. */
+const LITE = location.hash === '#lite' || (/CrKey/.test(navigator.userAgent) && location.hash !== '#full');
+if (LITE) document.documentElement.classList.add('lite');
 const EASE = 'cubic-bezier(.2,.8,.2,1)';
 const $ = id => document.getElementById(id);
 const remPx = () => parseFloat(getComputedStyle(document.documentElement).fontSize);
@@ -287,6 +281,14 @@ function celebrate(m, P) {
         : `gana ${esc(w.name)} <span class="pts">+1</span> · ${esc(l.name)} <span class="neg">−1</span>`}</div>
     </div></div>`;
   fx.classList.add('on');
+  const HOLD = LITE ? 1800 : 2200;
+  if (LITE) {
+    // Un solo bloque: aparece, se queda y se va
+    anim(fx, [{ opacity: 0 }, { opacity: 1 }, { opacity: 1, offset: (HOLD - 250) / HOLD }, { opacity: 0 }],
+      { duration: HOLD + 250, easing: 'linear', fill: 'forwards' });
+    fxTimer = setTimeout(() => { fx.classList.remove('on'); fx.getAnimations().forEach(a => a.cancel()); fx.innerHTML = ''; }, HOLD + 270);
+    return HOLD;
+  }
   const card = fx.querySelector('.card');
   anim(fx.querySelector('.veil'), [{ opacity: 0 }, { opacity: 1 }], { duration: 350, easing: 'ease-out' });
   roll(fx.querySelector('.pic .ball'), -90, { duration: 850, delay: 80 });
@@ -304,7 +306,6 @@ function celebrate(m, P) {
       { opacity: 0, transform: `translate(${Math.cos(ang) * dist}rem, ${Math.sin(ang) * dist}rem) scale(1)` }],
       { duration: 900, delay: 850, easing: 'cubic-bezier(.1,.7,.3,1)', fill: 'both' });
   });
-  const HOLD = 2200;
   anim(fx, [{ opacity: 1 }, { opacity: 0 }], { duration: 300, delay: HOLD, fill: 'forwards', easing: 'ease-in' });
   fxTimer = setTimeout(() => { fx.classList.remove('on'); fx.getAnimations().forEach(a => a.cancel()); fx.innerHTML = ''; }, HOLD + 320);
   return HOLD + 50;
@@ -420,7 +421,20 @@ function render(state) {
   }).join('');
 
   // ---------- Animaciones ----------
-  if (first && !LITE) {
+  if (first && LITE) {
+    // Modo tele: el marcador entero aparece de una vez
+    anim(board, [{ opacity: 0 }, { opacity: 1 }], { duration: 500, easing: 'ease-out' });
+  } else if (LITE) {
+    // Modo tele: solo la clasificación se recoloca deslizando; el resto, como mucho, un fundido
+    flipFrom('#rank li', rankBefore, after);
+    const ks = duel.querySelector('.side.king'), cs = duel.querySelector('.side.chall');
+    if (ks && kingChanged) anim(ks, [{ opacity: 0 }, { opacity: 1 }], { duration: 400, delay: after });
+    if (cs && challChanged) anim(cs, [{ opacity: 0 }, { opacity: 1 }], { duration: 400, delay: after + 100 });
+    if (newMatch) {
+      const nm = strip.querySelector('.m');
+      if (nm) anim(nm, [{ opacity: 0 }, { opacity: 1 }], { duration: 400, delay: after + 200 });
+    }
+  } else if (first) {
     // Entrada: cabecera, duelo rodando, clasificación en cascada y tira de partidas
     anim(document.querySelector('header'), [{ opacity: 0, transform: 'translateY(-3rem)' }, { opacity: 1, transform: 'none' }], { duration: 700 });
     document.querySelectorAll('.label').forEach((l, i) => anim(l, [{ opacity: 0 }, { opacity: 1 }], { duration: 600, delay: 150 + i * 80 }));
