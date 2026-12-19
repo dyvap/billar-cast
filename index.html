@@ -31,12 +31,14 @@
   #wait p { margin: 0; font-size: 4rem; color: var(--meta); max-width: 120rem; }
 
   /* Marcador */
-  #board { display: none; height: 100%; padding: 4.8rem 6.4rem 4rem; grid-template-rows: auto 1fr auto; row-gap: 3.2rem; }
+  /* Zona segura de tele (overscan): ~5 % arriba/abajo y a los lados */
+  #board { display: none; height: 100%; padding: 5.6rem 9.6rem; grid-template-rows: auto 1fr auto; row-gap: 4rem; }
   header { display: flex; align-items: baseline; justify-content: space-between; }
   header h1 { margin: 0; font: 600 4rem/1 "Barlow Condensed", sans-serif; }
   header span { font-size: 2.8rem; }
 
-  main { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); column-gap: 8rem; min-height: 0; }
+  main { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); column-gap: 8rem; min-height: 0;
+         align-self: center; align-items: start; }
   #board { grid-template-columns: minmax(0, 1fr); }
 
   /* En la mesa */
@@ -48,12 +50,16 @@
   .side.king .tag { color: var(--king); }
   .vs { font: 600 4rem/1 "Barlow Condensed", sans-serif; color: var(--meta); padding-left: 15.2rem; }
   .last { margin-top: 4rem; padding-top: 2.4rem; border-top: 2px solid var(--line); font-size: 2.8rem; display: flex; gap: 1.2rem; align-items: center; flex-wrap: wrap; }
-  .queue { margin-top: 1.6rem; font-size: 2.8rem; }
+  .queue { margin-top: 1.6rem; font-size: 2.8rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
   /* Clasificación */
   .rank { list-style: none; margin: 0; padding: 0; }
+  /* La altura de fila se reparte según cuántos jugadores haya (--n): siempre cabe en la pantalla */
   .rank li { display: grid; grid-template-columns: 4rem 6.4rem 1fr auto; align-items: center; column-gap: 2.4rem;
-             padding: 1.6rem 0; border-bottom: 2px solid var(--line); }
+             height: min(9.6rem, calc(64rem / var(--n, 6))); border-bottom: .2rem solid var(--line); }
+  .rank.dense .stats { display: none; }
+  .rank.dense svg { width: 4.8rem !important; height: 4.8rem !important; }
+  .rank.dense .total, .rank.dense li.first .total { font-size: 4.8rem; }
   .rank .pos { font: 600 4rem/1 "Barlow Condensed", sans-serif; color: var(--meta); text-align: right; }
   .rank .who { min-width: 0; }
   .rank .pname { font: 600 4rem/1.05 "Barlow Condensed", sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -66,8 +72,8 @@
 
   /* Últimas partidas */
   /* Solo caben fichas enteras: las que no entran pasan a una segunda fila oculta */
-  footer .strip { display: flex; flex-wrap: wrap; gap: 1.6rem; overflow: hidden; height: 6.8rem; }
-  .m { display: flex; align-items: center; gap: .8rem; padding: 1.2rem 1.6rem; border: 2px solid var(--line); border-radius: 1.2rem; flex: none; }
+  footer .strip { display: flex; flex-wrap: wrap; gap: 1.6rem; overflow: hidden; height: 7.2rem; align-items: flex-start; }
+  .m { display: flex; align-items: center; gap: .8rem; height: 7.2rem; padding: 0 1.6rem; border: .2rem solid var(--line); border-radius: 1.2rem; flex: none; }
   .m .n { font-size: 2.4rem; color: var(--meta); margin-right: .4rem; }
   .m .loser { opacity: .55; }
 
@@ -108,7 +114,7 @@ const BALL = { 1:'#f5c400', 2:'#1d4ed8', 3:'#d62828', 4:'#5b2a86', 5:'#f77f00', 
 function esc(s) { return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 
 /* Bola numerada: 1-7 lisas, 9-15 rayadas (mismo color que n-8) */
-function ball(n, px) {
+function ball(n, rem) {
   const striped = n > 8, color = BALL[striped ? n - 8 : n] || '#888';
   const clip = 'c' + Math.random().toString(36).slice(2);
   const body = striped
@@ -116,18 +122,19 @@ function ball(n, px) {
        <circle cx="50" cy="50" r="48" fill="#f6f3ea"/>
        <rect x="0" y="24" width="100" height="52" fill="${color}" clip-path="url(#${clip})"/>`
     : `<circle cx="50" cy="50" r="48" fill="${color}"/>`;
-  return `<svg width="${px}" height="${px}" viewBox="0 0 100 100" aria-hidden="true">${body}
-    <circle cx="50" cy="50" r="${px < 60 ? 27 : 23}" fill="#f6f3ea"/>
+  return `<svg style="width:${rem}rem;height:${rem}rem;flex:none" viewBox="0 0 100 100" aria-hidden="true">${body}
+    <circle cx="50" cy="50" r="${rem < 6 ? 27 : 23}" fill="#f6f3ea"/>
     <text x="50" y="52" text-anchor="middle" dominant-baseline="central" font-family="Barlow Condensed, sans-serif"
-      font-weight="700" font-size="${px < 60 ? 38 : 30}" fill="#111">${n}</text></svg>`;
+      font-weight="700" font-size="${rem < 6 ? 38 : 30}" fill="#111">${n}</text></svg>`;
 }
 const ICON = {
-  crown: px => `<svg width="${px}" height="${px}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5L3 8z"/></svg>`,
-  black: px => `<svg width="${px}" height="${px}" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="#0a0a0a" stroke="rgba(243,239,228,.5)" stroke-width="1.5"/><circle cx="12" cy="12" r="4.5" fill="#f6f3ea"/></svg>`,
-  foul: px => `<svg width="${px}" height="${px}" viewBox="0 0 24 24" fill="none" stroke="var(--foul)" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>`,
+  crown: rem => `<svg style="width:${rem}rem;height:${rem}rem;flex:none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5L3 8z"/></svg>`,
+  black: rem => `<svg style="width:${rem}rem;height:${rem}rem;flex:none" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="#0a0a0a" stroke="rgba(243,239,228,.5)" stroke-width="1.5"/><circle cx="12" cy="12" r="4.5" fill="#f6f3ea"/></svg>`,
+  foul: rem => `<svg style="width:${rem}rem;height:${rem}rem;flex:none" viewBox="0 0 24 24" fill="none" stroke="var(--foul)" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>`,
 };
 
 let prevTotals = {};
+let prevCount = -1;
 
 /* state = { title, players:[{id,name,ball,total,played,wins}], table:{king,challenger,streak},
              queue:[id], matches:[{n,winner,loser,method:"BLACK"|"FOUL"}] } */
@@ -155,19 +162,19 @@ function render(state) {
   const k = P[t.king], c = P[t.challenger];
   const streak = t.streak > 1 ? ` · ${t.streak} seguidas` : '';
   document.getElementById('duel').innerHTML = (k && c) ? `
-    <div class="side king">${ball(k.ball, 120)}<div style="min-width:0">
+    <div class="side king">${ball(k.ball, 12)}<div style="min-width:0">
       <div class="name">${esc(k.name)}</div>
-      <div class="tag">${ICON.crown(28)}Rey de la mesa${streak}</div></div></div>
+      <div class="tag">${ICON.crown(2.8)}Rey de la mesa${streak}</div></div></div>
     <div class="vs">contra</div>
-    <div class="side">${ball(c.ball, 120)}<div style="min-width:0">
+    <div class="side">${ball(c.ball, 12)}<div style="min-width:0">
       <div class="name">${esc(c.name)}</div>
       <div class="tag meta">Reta</div></div></div>` : '';
 
   const last = state.matches[total - 1];
   document.getElementById('last').innerHTML = last
     ? (last.method === 'BLACK'
-        ? `${ICON.black(32)}<span>${name(last.winner)} metió la negra a ${name(last.loser)}</span><span class="meta">+2 · 0</span>`
-        : `${ICON.foul(32)}<span>${name(last.loser)} falló la negra; gana ${name(last.winner)}</span><span class="meta">+1 · −1</span>`)
+        ? `${ICON.black(3.2)}<span>${name(last.winner)} metió la negra a ${name(last.loser)}</span><span class="meta">+2 · 0</span>`
+        : `${ICON.foul(3.2)}<span>${name(last.loser)} falló la negra; gana ${name(last.winner)}</span><span class="meta">+1 · −1</span>`)
     : '<span class="meta">Primera partida de la noche</span>';
 
   const q = (state.queue || []).filter(id => P[id]);
@@ -176,12 +183,18 @@ function render(state) {
   // Clasificación
   const sorted = [...state.players].sort((a, b) => b.total - a.total || b.wins - a.wins || a.played - b.played);
   let pos = 0, lastTotal = null;
-  document.getElementById('rank').innerHTML = sorted.map((p, i) => {
+  const newMatch = total === prevCount + 1;
+  prevCount = total;
+  const rank = document.getElementById('rank');
+  rank.style.setProperty('--n', sorted.length);
+  rank.classList.toggle('dense', sorted.length >= 9);
+  rank.innerHTML =sorted.map((p, i) => {
     if (p.total !== lastTotal) { pos = i + 1; lastTotal = p.total; }
-    const d = prevTotals[p.id] !== undefined ? p.total - prevTotals[p.id] : 0;
+    // El «+2» solo sale cuando se acaba de apuntar una partida (no al deshacer ni en noche nueva)
+    const d = (newMatch && prevTotals[p.id] !== undefined) ? p.total - prevTotals[p.id] : 0;
     const delta = d ? `<span class="delta">${d > 0 ? '+' + d : '−' + (-d)}</span>` : '';
     const sign = p.total < 0 ? '−' + (-p.total) : p.total;
-    return `<li class="${i === 0 ? 'first' : ''}"><span class="pos">${pos}</span>${ball(p.ball, 64)}
+    return `<li class="${i === 0 ? 'first' : ''}"><span class="pos">${pos}</span>${ball(p.ball, 6.4)}
       <div class="who"><div class="pname">${esc(p.name)}</div>
       <div class="stats">${p.played} jugadas · ${p.wins} ganadas</div></div>
       <span class="total ${p.total < 0 ? 'neg' : ''}">${sign}${delta}</span></li>`;
@@ -189,11 +202,12 @@ function render(state) {
   prevTotals = Object.fromEntries(state.players.map(p => [p.id, p.total]));
 
   // Últimas partidas (la más reciente a la izquierda)
-  document.getElementById('strip').innerHTML = state.matches.slice(-12).reverse().map(m => {
+  document.getElementById('strip').innerHTML = !total ? '<span class="meta" style="font-size:2.8rem">Todavía no hay partidas.</span>' :
+    state.matches.slice(-12).reverse().map(m => {
     const w = P[m.winner], l = P[m.loser];
     if (!w || !l) return '';
-    return `<div class="m"><span class="n">${m.n}</span>${ball(w.ball, 40)}
-      ${m.method === 'BLACK' ? ICON.black(28) : ICON.foul(28)}<span class="loser">${ball(l.ball, 40)}</span></div>`;
+    return `<div class="m"><span class="n">${m.n}</span>${ball(w.ball, 4)}
+      ${m.method === 'BLACK' ? ICON.black(2.8) : ICON.foul(2.8)}<span class="loser">${ball(l.ball, 4)}</span></div>`;
   }).join('');
 }
 window.render = render;
