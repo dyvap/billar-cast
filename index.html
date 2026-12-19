@@ -185,11 +185,15 @@ function esc(s) { return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&
  * círculo del número girado hacia la luz, luz difusa, sombra de esfera, brillo especular y borde.
  * Los degradados son comunes a todas (en #ballDefs).
  */
-function ball(n, rem) {
-  const striped = n > 8, color = BALL[striped ? n - 8 : n] || '#888';
+/* cols: colores elegidos en el móvil (uno = lisa; dos = fondo y franja). Sin ellos, el color de su número. */
+function ball(n, rem, cols) {
+  const custom = Array.isArray(cols) && cols.length > 0;
+  const striped = custom ? cols.length > 1 : n > 8;
+  const color = custom ? cols[cols.length - 1] : (BALL[striped ? n - 8 : n] || '#888');
+  const base = custom && striped ? cols[0] : IVORY;
   const small = rem < 6;
   const body = striped
-    ? `<circle cx="50" cy="50" r="48" fill="${IVORY}"/>
+    ? `<circle cx="50" cy="50" r="48" fill="${base}"/>
        <path clip-path="url(#bClip)" fill="${color}" d="M-4 23 C 22 35, 78 35, 104 23 L104 63 C 78 77, 22 77, -4 63 Z"/>`
     : `<circle cx="50" cy="50" r="48" fill="${color}"/>`;
   const r = small ? 25 : 21.5, fs = small ? 33 : 29;
@@ -271,11 +275,11 @@ function celebrate(m, P) {
   const dust = black && !LITE ? Array.from({ length: 12 }, (_, i) =>
     `<span class="dust" style="background:${i % 3 ? 'rgba(243,239,228,.85)' : 'var(--king)'}"></span>`).join('') : '';
   fx.innerHTML = `<div class="veil"></div><div class="card">
-    <div class="pic">${black ? ball(w.ball, 24) : ball(8, 24)}${black ? '' :
+    <div class="pic">${black ? ball(w.ball, 24, w.colors) : ball(8, 24)}${black ? '' :
       `<svg class="stamp" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M5 5l14 14M19 5L5 19"/></svg>`}${dust}</div>
     <div class="txt">
       <div class="big">${esc(black ? w.name : l.name)}</div>
-      <div class="line ${black ? '' : 'foul'}">${black ? 'mete la negra' : 'falla la negra'}</div>
+      <div class="line ${black ? '' : 'foul'}">${black ? 'gana' : 'pierde'}</div>
       <div class="sub">${black
         ? `<span class="pts">+2</span> · gana a ${esc(l.name)}`
         : `gana ${esc(w.name)} <span class="pts">+1</span> · ${esc(l.name)} <span class="neg">−1</span>`}</div>
@@ -372,18 +376,18 @@ function render(state) {
   const k = P[t.king], c = P[t.challenger];
   const streak = t.streak > 1 ? ` · <span class="streak">${t.streak}</span> seguidas` : '';
   $('duel').innerHTML = (k && c) ? `
-    <div class="side king">${ball(k.ball, 12)}<div style="min-width:0">
+    <div class="side king">${ball(k.ball, 12, k.colors)}<div style="min-width:0">
       <div class="name">${esc(k.name)}</div>
       <div class="tag"><span class="crown">${ICON.crown(2.8)}</span>Rey de la mesa${streak}</div></div></div>
     <div class="vs">contra</div>
-    <div class="side chall">${ball(c.ball, 12)}<div style="min-width:0">
+    <div class="side chall">${ball(c.ball, 12, c.colors)}<div style="min-width:0">
       <div class="name">${esc(c.name)}</div>
       <div class="tag meta">Reta</div></div></div>` : '';
 
   $('last').innerHTML = last
     ? (last.method === 'BLACK'
-        ? `${ICON.black(3.2)}<span>${name(last.winner)} metió la negra a ${name(last.loser)}</span><span class="meta">+2 · 0</span>`
-        : `${ICON.foul(3.2)}<span>${name(last.loser)} falló la negra; gana ${name(last.winner)}</span><span class="meta">+1 · −1</span>`)
+        ? `${ICON.black(3.2)}<span>${name(last.winner)} ganó a ${name(last.loser)}</span><span class="meta">+2 · 0</span>`
+        : `${ICON.foul(3.2)}<span>${name(last.loser)} perdió contra ${name(last.winner)}</span><span class="meta">+1 · −1</span>`)
     : '<span class="meta">Primera partida de la noche</span>';
 
   const q = (state.queue || []).filter(id => P[id]);
@@ -405,7 +409,7 @@ function render(state) {
     if (d) changed.add(String(p.id));
     const delta = d ? `<span class="delta" style="animation-delay:${(after + 500) / 1000}s">${d > 0 ? '+' + d : '−' + (-d)}</span>` : '';
     const sign = p.total < 0 ? '−' + (-p.total) : p.total;
-    return `<li data-k="${p.id}" class="${i === 0 ? 'first' : ''}${p.resting || p.gone ? ' away' : ''}"><span class="pos">${pos}</span>${ball(p.ball, 6.4)}
+    return `<li data-k="${p.id}" class="${i === 0 ? 'first' : ''}${p.resting || p.gone ? ' away' : ''}"><span class="pos">${pos}</span>${ball(p.ball, 6.4, p.colors)}
       <div class="who"><div class="pname">${esc(p.name)}</div>
       <div class="stats">${p.played} jugadas · ${p.wins} ganadas${p.resting ? ' · descansa' : p.gone ? ' · se ha ido' : ''}</div></div>
       <span class="total ${p.total < 0 ? 'neg' : ''}">${sign}${delta}</span></li>`;
@@ -416,8 +420,8 @@ function render(state) {
     state.matches.slice(-12).reverse().map(m => {
     const w = P[m.winner], l = P[m.loser];
     if (!w || !l) return '';
-    return `<div class="m" data-k="${m.n}"><span class="n">${m.n}</span>${ball(w.ball, 4)}
-      ${m.method === 'BLACK' ? ICON.black(2.8) : ICON.foul(2.8)}<span class="loser">${ball(l.ball, 4)}</span></div>`;
+    return `<div class="m" data-k="${m.n}"><span class="n">${m.n}</span>${ball(w.ball, 4, w.colors)}
+      ${m.method === 'BLACK' ? ICON.black(2.8) : ICON.foul(2.8)}<span class="loser">${ball(l.ball, 4, l.colors)}</span></div>`;
   }).join('');
 
   // ---------- Animaciones ----------
