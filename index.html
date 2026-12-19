@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Billar · Marcador</title>
+<script src="https://www.gstatic.com/cast/sdk/libs/caf_receiver/v3/cast_receiver_framework.js"></script>
+<style>
+  html, body { margin: 0; height: 100%; background: #0d3b26; color: #f4f1e8;
+    font-family: system-ui, "Segoe UI", Roboto, sans-serif; overflow: hidden; }
+  #wait { display: flex; height: 100%; align-items: center; justify-content: center;
+    font-size: 4vw; opacity: .8; }
+  #board { display: none; padding: 4vh 5vw; }
+  h1 { margin: 0 0 3vh; font-size: 3.2vw; font-weight: 600; }
+  table { border-collapse: collapse; font-size: 2.4vw; }
+  th, td { padding: 1vh 1.4vw; text-align: center; }
+  th { opacity: .6; font-weight: 500; }
+  td.name { text-align: left; font-weight: 600; }
+  td.total { font-weight: 700; font-size: 3vw; }
+</style>
+</head>
+<body>
+<div id="wait">Esperando al móvil…</div>
+<div id="board"><h1 id="title"></h1><table id="table"></table></div>
+<script>
+const NS = 'urn:x-cast:com.dyvapps.billar';
+const MARK = { WIN: '●', PASSIVE_WIN: '○', LOSS: '✕', PASSIVE_LOSS: '–' };
+
+// state = { title, players:[{id,name,total}], matches:[{id, results:{playerId:"WIN"...}}] }
+function render(state) {
+  if (typeof state === 'string') state = JSON.parse(state);
+  document.getElementById('wait').style.display = 'none';
+  document.getElementById('board').style.display = 'block';
+  document.getElementById('title').textContent = state.title || 'Billar';
+  const head = '<tr><th></th>' + state.matches.map((m, i) => `<th>${i + 1}</th>`).join('') + '<th>Total</th></tr>';
+  const rows = state.players.map(p =>
+    `<tr><td class="name"></td>` +
+    state.matches.map(m => `<td>${MARK[(m.results || {})[p.id]] || ''}</td>`).join('') +
+    `<td class="total">${p.total}</td></tr>`).join('');
+  const table = document.getElementById('table');
+  table.innerHTML = head + rows;
+  table.querySelectorAll('td.name').forEach((td, i) => td.textContent = state.players[i].name);
+}
+
+if (location.search.includes('demo')) {
+  render({ title: 'Demo', players: [{id:1,name:'Ana',total:3},{id:2,name:'Luis',total:-1}],
+           matches: [{id:1,results:{1:'WIN',2:'LOSS'}},{id:2,results:{1:'PASSIVE_WIN',2:'PASSIVE_LOSS'}}] });
+} else {
+  const context = cast.framework.CastReceiverContext.getInstance();
+  context.addCustomMessageListener(NS, e => render(e.data));
+  const options = new cast.framework.CastReceiverOptions();
+  options.disableIdleTimeout = true;
+  options.customNamespaces = { [NS]: cast.framework.system.MessageType.JSON };
+  context.start(options);
+}
+</script>
+</body>
+</html>
