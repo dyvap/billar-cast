@@ -23,7 +23,11 @@
     font-variant-numeric: tabular-nums;
   }
   /* Sombra de la bola sobre el tapete: cae hacia abajo-derecha, opuesta a la luz */
-  .ball { flex: none; overflow: visible; filter: drop-shadow(.25em .35em .3em rgba(0,0,0,.38)); font-size: 1rem; }
+  /* Bola: capas apiladas; la sombra es un degradado fijo (sin filter, que en el Chromecast obliga a repintar) */
+  .ball { position: relative; display: inline-block; flex: none; vertical-align: middle; }
+  .ball::before { content: ""; position: absolute; left: 4%; top: 10%; width: 104%; height: 104%; border-radius: 50%;
+                  background: radial-gradient(closest-side, rgba(0,0,0,.42), rgba(0,0,0,.18) 60%, rgba(0,0,0,0)); }
+  .ball svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
   .cond { font-family: "Barlow Condensed", Barlow, sans-serif; }
   .meta { color: var(--meta); }
 
@@ -62,7 +66,7 @@
              height: min(9.6rem, calc(64rem / var(--n, 6))); border-bottom: .2rem solid var(--line); }
   .rank.dense .stats { display: none; }
   .rank li.away .pname, .rank li.away .ball { opacity: .55; }
-  .rank.dense svg { width: 4.8rem !important; height: 4.8rem !important; }
+  .rank.dense .ball { width: 4.8rem !important; height: 4.8rem !important; }
   .rank.dense .total, .rank.dense li.first .total { font-size: 4.8rem; }
   .rank .pos { font: 600 4rem/1 "Barlow Condensed", sans-serif; color: var(--meta); text-align: right; }
   .rank .who { min-width: 0; }
@@ -83,8 +87,9 @@
 
   /* --- Animación --- */
   /* El giro de la bola se hace sobre su centro (unidades del viewBox) */
-  .ball .spin { transform-box: view-box; transform-origin: 50px 50px; }
+
   .rank li { position: relative; }
+  .rank .glow { position: absolute; inset: 0; background: rgba(255,200,61,.18); opacity: 0; pointer-events: none; }
   .delta { animation-fill-mode: both; }
 
   /* Espera: una bola cruza el tapete */
@@ -187,14 +192,18 @@ function ball(n, rem) {
        <path clip-path="url(#bClip)" fill="${color}" d="M-4 23 C 22 35, 78 35, 104 23 L104 63 C 78 77, 22 77, -4 63 Z"/>`
     : `<circle cx="50" cy="50" r="48" fill="${color}"/>`;
   const r = small ? 25 : 21.5, fs = small ? 33 : 29;
-  return `<svg class="ball" style="width:${rem}rem;height:${rem}rem" viewBox="0 0 100 100" aria-hidden="true"><g class="spin">${body}
+  // Tres capas: sombra (CSS, fija), cuerpo (lo que gira al rodar) y luz (fija).
+  // Al rodar se gira la capa entera, que la mueve la tarjeta gráfica sin volver a pintar nada.
+  return `<span class="ball" style="width:${rem}rem;height:${rem}rem" aria-hidden="true">
+    <svg class="body" viewBox="0 0 100 100">${body}
     <ellipse cx="46" cy="45" rx="${r}" ry="${r * 0.94}" transform="rotate(-20 46 45)" fill="${IVORY}"/>
     <text x="46" y="46.5" text-anchor="middle" dominant-baseline="central" font-family="Barlow, sans-serif"
-      font-weight="700" font-size="${fs}" fill="#151515" transform="rotate(-8 46 45)">${n}</text></g>
+      font-weight="700" font-size="${fs}" fill="#151515" transform="rotate(-8 46 45)">${n}</text></svg>
+    <svg class="light" viewBox="0 0 100 100">
     <circle cx="50" cy="50" r="48" fill="url(#bLight)"/>
     <circle cx="50" cy="50" r="48" fill="url(#bShade)"/>
     <ellipse cx="33" cy="24" rx="12" ry="7" transform="rotate(-38 33 24)" fill="url(#bSpec)"/>
-    <circle cx="50" cy="50" r="47.6" fill="none" stroke="rgba(0,0,0,.35)" stroke-width="0.8"/></svg>`;
+    <circle cx="50" cy="50" r="47.6" fill="none" stroke="rgba(0,0,0,.35)" stroke-width="0.8"/></svg></span>`;
 }
 const ICON = {
   crown: rem => `<svg style="width:${rem}rem;height:${rem}rem;flex:none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5L3 8z"/></svg>`,
@@ -206,23 +215,36 @@ const ICON = {
  * Solo transform y opacity (lo que el Chromecast mueve sin atascarse), con la Web Animations API.
  */
 const MOTION = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+/* Modo ligero: si al arrancar la tele no llega a 30 fotogramas por segundo, se quitan los adornos
+   (bolas rodando, tiza, entrada en cascada) y se deja lo que informa: anuncio, clasificación y tira. */
+let LITE = false;
+(function probe() {
+  let frames = 0; const t0 = performance.now();
+  (function tick(now) {
+    frames++;
+    if (now - t0 < 2000) return requestAnimationFrame(tick);
+    LITE = frames / ((now - t0) / 1000) < 30;
+    if (LITE) console.log('BillarCast: modo ligero', frames);
+  })(t0);
+})();
 const EASE = 'cubic-bezier(.2,.8,.2,1)';
 const $ = id => document.getElementById(id);
 const remPx = () => parseFloat(getComputedStyle(document.documentElement).fontSize);
 
 function anim(el, frames, opts) {
   if (!MOTION || !el) return null;
-  return el.animate(frames, Object.assign({ duration: 600, easing: EASE, fill: 'backwards' }, opts));
+  return el.animate(frames, Object.assign({ duration: 450, easing: EASE, fill: 'backwards' }, opts));
 }
 
 /* Bola que rueda hasta su sitio desde `from` rem (negativo: desde la izquierda). Gira lo pintado, no la luz. */
 function roll(svg, from, opts = {}) {
   if (!svg) return;
+  if (LITE) { anim(svg, [{ opacity: 0 }, { opacity: 1 }], Object.assign({ duration: 300 }, opts, { easing: 'ease-out' })); return; }
   const size = parseFloat(svg.style.width) || 10;
   const turns = from / (Math.PI * size) * 360;
-  const o = Object.assign({ duration: 1000, easing: 'cubic-bezier(.15,.75,.25,1)' }, opts);
+  const o = Object.assign({ duration: 750, easing: 'cubic-bezier(.15,.75,.25,1)' }, opts);
   anim(svg, [{ transform: `translateX(${from}rem)`, opacity: 0 }, { opacity: 1, offset: .15 }, { transform: 'none', opacity: 1 }], o);
-  anim(svg.querySelector('.spin'), [{ transform: `rotate(${turns}deg)` }, { transform: 'none' }], o);
+  anim(svg.querySelector('.body'), [{ transform: `rotate(${turns}deg)` }, { transform: 'none' }], o);
 }
 
 /* FLIP: guarda dónde estaba cada elemento con data-k y, tras repintar, lo desliza desde ahí */
@@ -238,7 +260,7 @@ function flipFrom(sel, before, delay, onMoved) {
     const a = e.getBoundingClientRect();
     const dx = b.left - a.left, dy = b.top - a.top;
     if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
-    anim(e, [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], { duration: 800, delay });
+    anim(e, [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], { duration: 600, delay });
     if (onMoved) onMoved(e, dy);
   });
 }
@@ -252,7 +274,7 @@ function celebrate(m, P) {
   clearTimeout(fxTimer);
   fx.getAnimations({ subtree: true }).forEach(a => a.cancel());
   const black = m.method === 'BLACK';
-  const dust = black ? Array.from({ length: 16 }, (_, i) =>
+  const dust = black && !LITE ? Array.from({ length: 12 }, (_, i) =>
     `<span class="dust" style="background:${i % 3 ? 'rgba(243,239,228,.85)' : 'var(--king)'}"></span>`).join('') : '';
   fx.innerHTML = `<div class="veil"></div><div class="card">
     <div class="pic">${black ? ball(w.ball, 24) : ball(8, 24)}${black ? '' :
@@ -267,32 +289,32 @@ function celebrate(m, P) {
   fx.classList.add('on');
   const card = fx.querySelector('.card');
   anim(fx.querySelector('.veil'), [{ opacity: 0 }, { opacity: 1 }], { duration: 350, easing: 'ease-out' });
-  roll(fx.querySelector('.pic .ball'), -90, { duration: 1100, delay: 100 });
+  roll(fx.querySelector('.pic .ball'), -90, { duration: 850, delay: 80 });
   fx.querySelectorAll('.txt > div').forEach((d, i) =>
-    anim(d, [{ opacity: 0, transform: 'translateX(8rem)' }, { opacity: 1, transform: 'none' }], { duration: 600, delay: 550 + i * 140 }));
+    anim(d, [{ opacity: 0, transform: 'translateX(8rem)' }, { opacity: 1, transform: 'none' }], { duration: 450, delay: 400 + i * 100 }));
   const stamp = fx.querySelector('.stamp');
   if (stamp) anim(stamp, [{ opacity: 0, transform: 'scale(2.4) rotate(-20deg)' }, { opacity: 1, transform: 'scale(.92)', offset: .7 },
-    { opacity: 1, transform: 'none' }], { duration: 450, delay: 1150, easing: 'ease-in' });
+    { opacity: 1, transform: 'none' }], { duration: 350, delay: 850, easing: 'ease-in' });
   if (stamp) anim(card, [{ transform: 'none' }, { transform: 'translateX(-1.2rem)' }, { transform: 'translateX(1rem)' },
-    { transform: 'translateX(-.6rem)' }, { transform: 'none' }], { duration: 380, delay: 1450, easing: 'linear' });
+    { transform: 'translateX(-.6rem)' }, { transform: 'none' }], { duration: 320, delay: 1080, easing: 'linear' });
   // Tiza al meter la negra: salta desde la bola en abanico
-  fx.querySelectorAll('.dust').forEach((d, i) => {
-    const ang = (i / 16) * Math.PI * 2 + Math.random() * .4, dist = 16 + Math.random() * 12;
+  if (!LITE) fx.querySelectorAll('.dust').forEach((d, i) => {
+    const ang = (i / 12) * Math.PI * 2 + Math.random() * .4, dist = 16 + Math.random() * 12;
     anim(d, [{ opacity: 0, transform: 'translate(0,0) scale(.4)' }, { opacity: 1, offset: .15 },
       { opacity: 0, transform: `translate(${Math.cos(ang) * dist}rem, ${Math.sin(ang) * dist}rem) scale(1)` }],
-      { duration: 1100, delay: 1150, easing: 'cubic-bezier(.1,.7,.3,1)', fill: 'both' });
+      { duration: 900, delay: 850, easing: 'cubic-bezier(.1,.7,.3,1)', fill: 'both' });
   });
-  const HOLD = 2900;
-  anim(fx, [{ opacity: 1 }, { opacity: 0 }], { duration: 450, delay: HOLD, fill: 'forwards', easing: 'ease-in' });
-  fxTimer = setTimeout(() => { fx.classList.remove('on'); fx.getAnimations().forEach(a => a.cancel()); fx.innerHTML = ''; }, HOLD + 460);
-  return HOLD + 150;
+  const HOLD = 2200;
+  anim(fx, [{ opacity: 1 }, { opacity: 0 }], { duration: 300, delay: HOLD, fill: 'forwards', easing: 'ease-in' });
+  fxTimer = setTimeout(() => { fx.classList.remove('on'); fx.getAnimations().forEach(a => a.cancel()); fx.innerHTML = ''; }, HOLD + 320);
+  return HOLD + 50;
 }
 
 /* Espera: una bola cruza el tapete; cada vez una distinta */
 let waitBall = 0, waitAnim = false;
 function rollWait() {
   const wait = $('wait'), r = $('roller');
-  if (!MOTION || wait.style.display === 'none') { waitAnim = false; return; }
+  if (!MOTION || LITE || wait.style.display === 'none') { waitAnim = false; if (LITE) r.innerHTML = ''; return; }
   waitAnim = true;
   const size = 9, n = [1, 9, 3, 11, 5, 14, 8, 2, 13, 6][waitBall++ % 10];
   r.innerHTML = ball(n, size);
@@ -300,7 +322,7 @@ function rollWait() {
   const svg = r.querySelector('.ball');
   const o = { duration: 7000, easing: 'cubic-bezier(.3,.1,.5,1)', fill: 'both' };
   r.animate([{ transform: `translateX(${-size}rem)` }, { transform: `translateX(${dist - size}rem)` }], o).onfinish = () => setTimeout(rollWait, 1200);
-  svg.querySelector('.spin').animate([{ transform: 'none' }, { transform: `rotate(${dist / (Math.PI * size) * 360}deg)` }], o);
+  svg.querySelector('.body').animate([{ transform: 'none' }, { transform: `rotate(${dist / (Math.PI * size) * 360}deg)` }], o);
 }
 
 let prevTotals = {};
@@ -398,7 +420,7 @@ function render(state) {
   }).join('');
 
   // ---------- Animaciones ----------
-  if (first) {
+  if (first && !LITE) {
     // Entrada: cabecera, duelo rodando, clasificación en cascada y tira de partidas
     anim(document.querySelector('header'), [{ opacity: 0, transform: 'translateY(-3rem)' }, { opacity: 1, transform: 'none' }], { duration: 700 });
     document.querySelectorAll('.label').forEach((l, i) => anim(l, [{ opacity: 0 }, { opacity: 1 }], { duration: 600, delay: 150 + i * 80 }));
@@ -413,11 +435,14 @@ function render(state) {
       anim(li, [{ opacity: 0, transform: 'translateX(6rem)' }, { opacity: 1, transform: 'none' }], { duration: 650, delay: 300 + i * 70 }));
     $('strip').querySelectorAll('.m').forEach((m, i) =>
       anim(m, [{ opacity: 0, transform: 'translateY(3rem)' }, { opacity: 1, transform: 'none' }], { duration: 550, delay: 700 + i * 50 }));
-  } else {
+  } else if (!first) {
     // Clasificación: cada fila se desliza a su nuevo puesto; la que sube se ilumina un momento
     flipFrom('#rank li', rankBefore, after, (li, dy) => {
-      if (dy > 0) anim(li, [{ backgroundColor: 'rgba(255,200,61,.18)' }, { backgroundColor: 'rgba(255,200,61,0)' }],
-        { duration: 1400, delay: after + 300, easing: 'ease-out' });
+      // La fila que sube se ilumina: una capa encima que solo cambia de opacidad
+      if (dy > 0) {
+        li.insertAdjacentHTML('beforeend', '<span class="glow"></span>');
+        anim(li.lastElementChild, [{ opacity: 1 }, { opacity: 0 }], { duration: 1100, delay: after + 250, easing: 'ease-out', fill: 'both' });
+      }
     });
     // Los puntos que cambian dan un salto
     rank.querySelectorAll('li').forEach(li => {
