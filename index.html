@@ -2,49 +2,203 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<title>Billar · Marcador</title>
+<title>BillarCast</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@500;600&display=swap" rel="stylesheet">
 <script src="https://www.gstatic.com/cast/sdk/libs/caf_receiver/v3/cast_receiver_framework.js"></script>
 <style>
-  html, body { margin: 0; height: 100%; background: #0d3b26; color: #f4f1e8;
-    font-family: system-ui, "Segoe UI", Roboto, sans-serif; overflow: hidden; }
-  #wait { display: flex; height: 100%; align-items: center; justify-content: center;
-    font-size: 4vw; opacity: .8; }
-  #board { display: none; padding: 4vh 5vw; }
-  h1 { margin: 0 0 3vh; font-size: 3.2vw; font-weight: 600; }
-  table { border-collapse: collapse; font-size: 2.4vw; }
-  th, td { padding: 1vh 1.4vw; text-align: center; }
-  th { opacity: .6; font-weight: 500; }
-  td.name { text-align: left; font-weight: 600; }
-  td.total { font-weight: 700; font-size: 3vw; }
+  /* 1rem = 10 px a 1080p; todo escala con la altura de la tele */
+  html { font-size: calc(100vh / 108); }
+  :root {
+    --felt: #0b4d33; --felt-deep: #06301f;
+    --chalk: #f3efe4; --meta: rgba(243,239,228,.68); --line: rgba(243,239,228,.16);
+    --king: #ffc83d; --foul: #ff6b5e;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; }
+  body {
+    background: radial-gradient(ellipse at 50% 40%, var(--felt) 55%, var(--felt-deep) 100%);
+    color: var(--chalk); font-family: Barlow, system-ui, sans-serif; font-size: 2.8rem;
+    font-variant-numeric: tabular-nums;
+  }
+  .cond { font-family: "Barlow Condensed", Barlow, sans-serif; }
+  .meta { color: var(--meta); }
+
+  /* Espera */
+  #wait { height: 100%; display: flex; flex-direction: column; justify-content: center; padding: 0 12rem; gap: 2.4rem; }
+  #wait h1 { margin: 0; font: 700 12rem/1 "Barlow Condensed", sans-serif; letter-spacing: -.01em; }
+  #wait p { margin: 0; font-size: 4rem; color: var(--meta); max-width: 120rem; }
+
+  /* Marcador */
+  #board { display: none; height: 100%; padding: 4.8rem 6.4rem 4rem; grid-template-rows: auto 1fr auto; row-gap: 3.2rem; }
+  header { display: flex; align-items: baseline; justify-content: space-between; }
+  header h1 { margin: 0; font: 600 4rem/1 "Barlow Condensed", sans-serif; }
+  header span { font-size: 2.8rem; }
+
+  main { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); column-gap: 8rem; min-height: 0; }
+  #board { grid-template-columns: minmax(0, 1fr); }
+
+  /* En la mesa */
+  .label { font: 600 2.8rem/1 Barlow, sans-serif; color: var(--meta); text-transform: uppercase; letter-spacing: .08em; margin: 0 0 2.4rem; }
+  .duel { display: flex; flex-direction: column; gap: 2.4rem; }
+  .side { display: flex; align-items: center; gap: 3.2rem; }
+  .side .name { font: 700 12rem/.9 "Barlow Condensed", sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .side .tag { font-size: 2.8rem; display: flex; align-items: center; gap: .8rem; margin-top: .8rem; }
+  .side.king .tag { color: var(--king); }
+  .vs { font: 600 4rem/1 "Barlow Condensed", sans-serif; color: var(--meta); padding-left: 15.2rem; }
+  .last { margin-top: 4rem; padding-top: 2.4rem; border-top: 2px solid var(--line); font-size: 2.8rem; display: flex; gap: 1.2rem; align-items: center; flex-wrap: wrap; }
+  .queue { margin-top: 1.6rem; font-size: 2.8rem; }
+
+  /* Clasificación */
+  .rank { list-style: none; margin: 0; padding: 0; }
+  .rank li { display: grid; grid-template-columns: 4rem 6.4rem 1fr auto; align-items: center; column-gap: 2.4rem;
+             padding: 1.6rem 0; border-bottom: 2px solid var(--line); }
+  .rank .pos { font: 600 4rem/1 "Barlow Condensed", sans-serif; color: var(--meta); text-align: right; }
+  .rank .who { min-width: 0; }
+  .rank .pname { font: 600 4rem/1.05 "Barlow Condensed", sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .rank .stats { font-size: 2.4rem; color: var(--meta); }
+  .rank .total { font: 700 6.4rem/1 "Barlow Condensed", sans-serif; text-align: right; position: relative; }
+  .rank li.first .total { font-size: 8rem; }
+  .rank .total.neg { color: var(--foul); }
+  .delta { position: absolute; right: calc(100% + 1.6rem); top: 50%; margin-top: -2rem; line-height: 4rem; font-size: 3.2rem; color: var(--king); animation: up 1.6s ease-out forwards; }
+  @keyframes up { 0% { opacity: 0; transform: translateY(1.6rem); } 15% { opacity: 1; transform: none; } 80% { opacity: 1; } 100% { opacity: 0; } }
+
+  /* Últimas partidas */
+  /* Solo caben fichas enteras: las que no entran pasan a una segunda fila oculta */
+  footer .strip { display: flex; flex-wrap: wrap; gap: 1.6rem; overflow: hidden; height: 6.8rem; }
+  .m { display: flex; align-items: center; gap: .8rem; padding: 1.2rem 1.6rem; border: 2px solid var(--line); border-radius: 1.2rem; flex: none; }
+  .m .n { font-size: 2.4rem; color: var(--meta); margin-right: .4rem; }
+  .m .loser { opacity: .55; }
+
+  @media (prefers-reduced-motion: reduce) { .delta { animation: none; opacity: 1; } }
 </style>
 </head>
 <body>
-<div id="wait">Esperando al móvil…</div>
-<div id="board"><h1 id="title"></h1><table id="table"></table></div>
+
+<section id="wait">
+  <h1>BillarCast</h1>
+  <p id="waitText">Esperando al móvil. Abre BillarCast y toca «Conectar con la tele».</p>
+</section>
+
+<section id="board">
+  <header><h1 id="title"></h1><span class="meta" id="count"></span></header>
+  <main>
+    <div>
+      <p class="label">En la mesa</p>
+      <div class="duel" id="duel"></div>
+      <div class="last" id="last"></div>
+      <div class="queue meta" id="queue"></div>
+    </div>
+    <div>
+      <p class="label">Clasificación</p>
+      <ol class="rank" id="rank"></ol>
+    </div>
+  </main>
+  <footer>
+    <p class="label">Últimas partidas</p>
+    <div class="strip" id="strip"></div>
+  </footer>
+</section>
+
 <script>
 const NS = 'urn:x-cast:com.dyvapps.billar';
-const MARK = { WIN: '●', PASSIVE_WIN: '○', LOSS: '✕', PASSIVE_LOSS: '–' };
+const BALL = { 1:'#f5c400', 2:'#1d4ed8', 3:'#d62828', 4:'#5b2a86', 5:'#f77f00', 6:'#0b8a4a', 7:'#7a1c2a' };
 
-// state = { title, players:[{id,name,total}], matches:[{id, results:{playerId:"WIN"...}}] }
+function esc(s) { return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+/* Bola numerada: 1-7 lisas, 9-15 rayadas (mismo color que n-8) */
+function ball(n, px) {
+  const striped = n > 8, color = BALL[striped ? n - 8 : n] || '#888';
+  const clip = 'c' + Math.random().toString(36).slice(2);
+  const body = striped
+    ? `<clipPath id="${clip}"><circle cx="50" cy="50" r="48"/></clipPath>
+       <circle cx="50" cy="50" r="48" fill="#f6f3ea"/>
+       <rect x="0" y="24" width="100" height="52" fill="${color}" clip-path="url(#${clip})"/>`
+    : `<circle cx="50" cy="50" r="48" fill="${color}"/>`;
+  return `<svg width="${px}" height="${px}" viewBox="0 0 100 100" aria-hidden="true">${body}
+    <circle cx="50" cy="50" r="${px < 60 ? 27 : 23}" fill="#f6f3ea"/>
+    <text x="50" y="52" text-anchor="middle" dominant-baseline="central" font-family="Barlow Condensed, sans-serif"
+      font-weight="700" font-size="${px < 60 ? 38 : 30}" fill="#111">${n}</text></svg>`;
+}
+const ICON = {
+  crown: px => `<svg width="${px}" height="${px}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5L3 8z"/></svg>`,
+  black: px => `<svg width="${px}" height="${px}" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="#0a0a0a" stroke="rgba(243,239,228,.5)" stroke-width="1.5"/><circle cx="12" cy="12" r="4.5" fill="#f6f3ea"/></svg>`,
+  foul: px => `<svg width="${px}" height="${px}" viewBox="0 0 24 24" fill="none" stroke="var(--foul)" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>`,
+};
+
+let prevTotals = {};
+
+/* state = { title, players:[{id,name,ball,total,played,wins}], table:{king,challenger,streak},
+             queue:[id], matches:[{n,winner,loser,method:"BLACK"|"FOUL"}] } */
 function render(state) {
   if (typeof state === 'string') state = JSON.parse(state);
-  document.getElementById('wait').style.display = 'none';
-  document.getElementById('board').style.display = 'block';
-  document.getElementById('title').textContent = state.title || 'Billar';
-  const head = '<tr><th></th>' + state.matches.map((m, i) => `<th>${i + 1}</th>`).join('') + '<th>Total</th></tr>';
-  const rows = state.players.map(p =>
-    `<tr><td class="name"></td>` +
-    state.matches.map(m => `<td>${MARK[(m.results || {})[p.id]] || ''}</td>`).join('') +
-    `<td class="total">${p.total}</td></tr>`).join('');
-  const table = document.getElementById('table');
-  table.innerHTML = head + rows;
-  table.querySelectorAll('td.name').forEach((td, i) => td.textContent = state.players[i].name);
-}
+  const P = Object.fromEntries(state.players.map(p => [p.id, p]));
+  const name = id => esc(P[id] ? P[id].name : '?');
+  const board = document.getElementById('board');
 
-if (location.search.includes('demo')) {
-  render({ title: 'Demo', players: [{id:1,name:'Ana',total:3},{id:2,name:'Luis',total:-1}],
-           matches: [{id:1,results:{1:'WIN',2:'LOSS'}},{id:2,results:{1:'PASSIVE_WIN',2:'PASSIVE_LOSS'}}] });
-} else {
+  if (state.players.length < 2) {
+    board.style.display = 'none';
+    document.getElementById('wait').style.display = 'flex';
+    document.getElementById('waitText').textContent = 'Añade al menos dos jugadores en el móvil.';
+    return;
+  }
+  document.getElementById('wait').style.display = 'none';
+  board.style.display = 'grid';
+
+  document.getElementById('title').textContent = state.title || 'Billar';
+  const total = state.matches.length;
+  document.getElementById('count').textContent = total === 1 ? '1 partida' : `${total} partidas`;
+
+  // En la mesa
+  const t = state.table || {};
+  const k = P[t.king], c = P[t.challenger];
+  const streak = t.streak > 1 ? ` · ${t.streak} seguidas` : '';
+  document.getElementById('duel').innerHTML = (k && c) ? `
+    <div class="side king">${ball(k.ball, 120)}<div style="min-width:0">
+      <div class="name">${esc(k.name)}</div>
+      <div class="tag">${ICON.crown(28)}Rey de la mesa${streak}</div></div></div>
+    <div class="vs">contra</div>
+    <div class="side">${ball(c.ball, 120)}<div style="min-width:0">
+      <div class="name">${esc(c.name)}</div>
+      <div class="tag meta">Reta</div></div></div>` : '';
+
+  const last = state.matches[total - 1];
+  document.getElementById('last').innerHTML = last
+    ? (last.method === 'BLACK'
+        ? `${ICON.black(32)}<span>${name(last.winner)} metió la negra a ${name(last.loser)}</span><span class="meta">+2 · 0</span>`
+        : `${ICON.foul(32)}<span>${name(last.loser)} falló la negra; gana ${name(last.winner)}</span><span class="meta">+1 · −1</span>`)
+    : '<span class="meta">Primera partida de la noche</span>';
+
+  const q = (state.queue || []).filter(id => P[id]);
+  document.getElementById('queue').textContent = q.length ? 'Después: ' + q.map(id => P[id].name).join(', ') : '';
+
+  // Clasificación
+  const sorted = [...state.players].sort((a, b) => b.total - a.total || b.wins - a.wins || a.played - b.played);
+  let pos = 0, lastTotal = null;
+  document.getElementById('rank').innerHTML = sorted.map((p, i) => {
+    if (p.total !== lastTotal) { pos = i + 1; lastTotal = p.total; }
+    const d = prevTotals[p.id] !== undefined ? p.total - prevTotals[p.id] : 0;
+    const delta = d ? `<span class="delta">${d > 0 ? '+' + d : '−' + (-d)}</span>` : '';
+    const sign = p.total < 0 ? '−' + (-p.total) : p.total;
+    return `<li class="${i === 0 ? 'first' : ''}"><span class="pos">${pos}</span>${ball(p.ball, 64)}
+      <div class="who"><div class="pname">${esc(p.name)}</div>
+      <div class="stats">${p.played} jugadas · ${p.wins} ganadas</div></div>
+      <span class="total ${p.total < 0 ? 'neg' : ''}">${sign}${delta}</span></li>`;
+  }).join('');
+  prevTotals = Object.fromEntries(state.players.map(p => [p.id, p.total]));
+
+  // Últimas partidas (la más reciente a la izquierda)
+  document.getElementById('strip').innerHTML = state.matches.slice(-12).reverse().map(m => {
+    const w = P[m.winner], l = P[m.loser];
+    if (!w || !l) return '';
+    return `<div class="m"><span class="n">${m.n}</span>${ball(w.ball, 40)}
+      ${m.method === 'BLACK' ? ICON.black(28) : ICON.foul(28)}<span class="loser">${ball(l.ball, 40)}</span></div>`;
+  }).join('');
+}
+window.render = render;
+
+if (typeof cast !== 'undefined' && cast.framework) {
   const context = cast.framework.CastReceiverContext.getInstance();
   context.addCustomMessageListener(NS, e => render(e.data));
   const options = new cast.framework.CastReceiverOptions();
